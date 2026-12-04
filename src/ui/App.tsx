@@ -7,6 +7,7 @@ import { Login } from './Login';
 import { Mesa } from './Mesa';
 import { saidaPendente, terminarSessao } from './sessao';
 import { ErroPedido, mensagemErro } from './auxiliares';
+import { DEMO } from './demo';
 
 export function App() {
   const [sessao, setSessao] = useState<Session | null>(null);
@@ -39,9 +40,19 @@ export function App() {
     }).catch(e => { if (ativo) { setErro(mensagemErro(e)); setCarregando(false); } });
     return () => { ativo = false; subscription.unsubscribe(); };
   }, [tentativa]);
+  // Demo: sem sessão (ou com sessão de outra conta neste navegador), entra sozinho na conta demo.
+  const ehDemo = !!DEMO && sessao?.user.email?.toLowerCase() === DEMO.email.toLowerCase();
+  useEffect(() => {
+    if (!DEMO || carregando || ehDemo || erro) return;
+    let ativo = true;
+    void supabase.auth.signInWithPassword({ email: DEMO.email, password: DEMO.senha }).then(({ error }) => { if (ativo && error) setErro(mensagemErro(error)); })
+      .catch(e => { if (ativo) setErro(mensagemErro(e)); });
+    return () => { ativo = false; };
+  }, [carregando, ehDemo, erro]);
   if (erro) return <ErroPedido erro={erro} repetir={() => setTentativa(t => t + 1)} />;
   if (carregando) return <p className="loading" role="status">A verificar a sessão…</p>;
+  if (DEMO && !ehDemo) return <p className="loading" role="status">A abrir a demonstração…</p>;
   if (!sessao) return <Login aviso={aviso} />;
-  if (pendente) return <DefinirSenha convite={pendente === 'invite'} email={sessao.user.email} aoConcluir={() => { marcarSenhaPendente(null); setPendente(null); }} />;
+  if (pendente && !DEMO) return <DefinirSenha convite={pendente === 'invite'} email={sessao.user.email} aoConcluir={() => { marcarSenhaPendente(null); setPendente(null); }} />;
   return <Mesa key={sessao.user.id} />;
 }
